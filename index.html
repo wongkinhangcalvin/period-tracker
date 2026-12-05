@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>月經紀錄</title>
 <style>
-:root{--pink:#e05780;--pink-light:#fde2ea;--red:#d62839;--bg:#fff8fa;--text:#333;--muted:#888;--card:#fff}
+:root{
+  --pink:#e05780;--pink-light:#fde2ea;--bg:#fff8fa;--text:#333;--muted:#888;--card:#fff;
+  --flow1:#f7b6c8;   /* 少：淺粉紅 */
+  --flow2:#e05780;   /* 中：粉紅（主色）*/
+  --flow3:#a8204f;   /* 多：深粉紅 */
+}
 *{box-sizing:border-box}
 body{margin:0;font-family:-apple-system,"Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--text)}
 header{background:var(--pink);color:#fff;padding:16px 16px 0;text-align:center}
@@ -23,7 +28,13 @@ button.small{padding:4px 10px;font-size:.8rem}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
 .saved{color:var(--pink);font-size:.85rem}
 .note{font-size:.8rem;color:var(--muted)}
-.warn{font-size:.85rem;color:var(--red)}
+.warn{font-size:.85rem;color:var(--flow3)}
+
+/* 流量顏色 */
+.f0{background:#fff;color:var(--pink);box-shadow:inset 0 0 0 1.5px var(--pink)}
+.f1{background:var(--flow1);color:#5a1a2e}
+.f2{background:var(--flow2);color:#fff}
+.f3{background:var(--flow3);color:#fff}
 
 /* 概覽 */
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -38,8 +49,10 @@ button.small{padding:4px 10px;font-size:.8rem}
 .mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:.7rem}
 .mgrid .dow{color:var(--muted)}
 .mgrid .d{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer}
-.mgrid .p{background:var(--red);color:#fff}
 .mgrid .t{outline:1.5px solid #333}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin-top:12px}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%}
 
 /* 今日狀態 */
 label.field{display:block;font-size:.9rem;margin:10px 0 4px}
@@ -51,6 +64,9 @@ input[type=date],textarea{width:100%;padding:8px;border:1px solid #ddd;border-ra
 .seg input{display:none}
 .seg span{display:inline-block;padding:5px 11px;border-radius:14px;background:#f3f3f3;font-size:.8rem}
 .seg input:checked+span{background:var(--pink);color:#fff}
+.seg input[name="flow"][value="少"]:checked+span{background:var(--flow1);color:#5a1a2e}
+.seg input[name="flow"][value="中"]:checked+span{background:var(--flow2);color:#fff}
+.seg input[name="flow"][value="多"]:checked+span{background:var(--flow3);color:#fff}
 
 /* 第 2 頁：固定高度、可上下捲動 */
 .table-wrap,.list-wrap{height:min(60vh,480px);overflow-y:auto;border:1px solid #eee;border-radius:8px;-webkit-overflow-scrolling:touch}
@@ -58,9 +74,10 @@ input[type=date],textarea{width:100%;padding:8px;border:1px solid #ddd;border-ra
 
 /* 狀態紀錄表格 */
 table{width:100%;border-collapse:collapse;font-size:.85rem;text-align:center}
-th{position:sticky;top:0;background:var(--pink-light);padding:8px 4px}
+th{position:sticky;top:0;background:var(--pink-light);padding:8px 4px;z-index:1}
 td{padding:8px 4px;border-top:1px solid #eee}
 tbody tr:nth-child(even) td{background:#fafafa}
+.fb{display:inline-block;min-width:32px;padding:2px 8px;border-radius:10px;font-size:.8rem}
 
 /* 經期紀錄 */
 .rec{border-bottom:1px solid #eee;padding:10px 0}
@@ -99,6 +116,12 @@ tbody tr:nth-child(even) td{background:#fafafa}
 <section class="card">
   <h2>全年月曆</h2>
   <div class="year" id="year"></div>
+  <div class="legend">
+    <span><i class="f1"></i>少</span>
+    <span><i class="f2"></i>中</span>
+    <span><i class="f3"></i>多</span>
+    <span><i class="f0"></i>無</span>
+  </div>
   <p class="note">撳任何一日可以補記或修改。</p>
 </section>
 
@@ -171,6 +194,7 @@ function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isFuture = k => k > fmt(today());
 const flowText = v => FLOWS.includes(v) ? v : '無';
+const flowCls = v => 'f' + (FLOWS.indexOf(v) + 1);   // 無=f0, 少=f1, 中=f2, 多=f3
 const lvlText = v => LEVELS.includes(v) ? v : '無感';
 
 // ---------- 儲存 / 舊資料轉換 ----------
@@ -253,7 +277,7 @@ $('undoEnd').onclick = ()=>{
   save(); renderAll();
 };
 
-// ---------- 全年月曆（最近 12 個月）----------
+// ---------- 全年月曆（最近 12 個月，按流量顯示顏色）----------
 function renderYear(){
   const t = today(), tk = fmt(t);
   let html = '';
@@ -266,7 +290,7 @@ function renderYear(){
     for (let d=1; d<=dim; d++){
       const key = fmt(new Date(y,m,d));
       let cls = 'd';
-      if (days[key]) cls += ' p';
+      if (days[key]) cls += ' ' + flowCls(days[key].flow);
       if (key === tk) cls += ' t';
       g += `<div class="${cls}" onclick="pickDate('${key}')">${d}</div>`;
     }
@@ -281,7 +305,9 @@ function renderStatus(){
   if (!keys.length){ $('statusBody').innerHTML = '<tr><td colspan="5" class="note">未有紀錄。</td></tr>'; return; }
   $('statusBody').innerHTML = keys.map(k=>{
     const r = days[k];
-    return `<tr><td>${k.replace(/-/g,'/')}</td><td>${flowText(r.flow)}</td>${PAINS.map(p=>`<td>${lvlText(r[p.key])}</td>`).join('')}</tr>`;
+    return `<tr><td>${k.replace(/-/g,'/')}</td>
+      <td><span class="fb ${flowCls(r.flow)}">${flowText(r.flow)}</span></td>
+      ${PAINS.map(p=>`<td>${lvlText(r[p.key])}</td>`).join('')}</tr>`;
   }).join('');
 }
 
@@ -419,5 +445,5 @@ $('importFile').onchange = e=>{
 setForm(fmt(today()));
 renderAll();
 </script>
-</b​ody>
+</body>
 </html>
